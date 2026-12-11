@@ -759,10 +759,10 @@ def get_run_failure_summary(run_id: str, env: str | None = None) -> dict:
     if status not in ("FAILURE", "CANCELED"):
         return {"run_id": run_id, "status": status, "message": "Run did not fail."}
 
-    # 2. Collect error events from logs (paginate up to 500 events)
+    # 2. Collect error events from logs (paginate through every page)
     error_events: list[dict] = []
     cursor = None
-    for _ in range(5):
+    while True:
         log_query = """
         query FailureLogs($runId: ID!, $afterCursor: String) {
           logsForRun(runId: $runId, afterCursor: $afterCursor, limit: 100) {

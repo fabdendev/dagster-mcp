@@ -447,3 +447,35 @@ class TestGetRunFailureSummary:
         monkeypatch.setattr(httpx, "post", _make_mock_post(responses))
         result = get_run_failure_summary("r4")
         assert any("retried" in s.lower() for s in result["suggestions"])
+
+    def test_failure_events_past_500_log_events(self, monkeypatch):
+        filler_page = {"data": {"logsForRun": {
+            "cursor": "c", "hasMore": True,
+            "events": [{"__typename": "LogMessageEvent"}] * 100,
+        }}}
+        responses = [
+            {"data": {"runOrError": {
+                "runId": "r5", "status": "FAILURE", "jobName": "j",
+                "startTime": 1000, "endTime": 1200,
+                "stepStats": [
+                    {"stepKey": "big_step", "status": "FAILURE",
+                     "startTime": 1000, "endTime": 1200},
+                ],
+            }}},
+            *[filler_page] * 5,
+            {"data": {"logsForRun": {
+                "cursor": "c6", "hasMore": False,
+                "events": [
+                    {"__typename": "ExecutionStepFailureEvent",
+                     "timestamp": "1190", "stepKey": "big_step",
+                     "error": {"message": "check failed", "causes": []}},
+                    {"__typename": "RunFailureEvent",
+                     "timestamp": "1200",
+                     "error": {"message": "Steps failed", "causes": []}},
+                ],
+            }}},
+        ]
+        monkeypatch.setattr(httpx, "post", _make_mock_post(responses))
+        result = get_run_failure_summary("r5")
+        assert result["failed_steps"][0]["error"]["message"] == "check failed"
+        assert result["root_cause_error"]["message"] == "Steps failed"
